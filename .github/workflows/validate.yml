@@ -1,0 +1,45 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate JSON manifests
+        run: |
+          python -m json.tool .agents/plugins/marketplace.json > /dev/null
+          python -m json.tool plugins/init-matt-engineering-discipline/.codex-plugin/plugin.json > /dev/null
+
+      - name: Validate skill entrypoint
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          path = Path("plugins/init-matt-engineering-discipline/skills/init-matt-engineering-discipline/SKILL.md")
+          text = path.read_text(encoding="utf-8")
+          if not text.startswith("---\n"):
+              raise SystemExit(f"{path}: missing YAML frontmatter")
+          try:
+              _, frontmatter, body = text.split("---", 2)
+          except ValueError as exc:
+              raise SystemExit(f"{path}: malformed frontmatter") from exc
+          if "name:" not in frontmatter or "description:" not in frontmatter:
+              raise SystemExit(f"{path}: frontmatter must include name and description")
+          if not body.strip():
+              raise SystemExit(f"{path}: empty skill body")
+          PY
+
+      - name: Compile bundled scripts
+        run: |
+          python -m py_compile \
+            plugins/init-matt-engineering-discipline/skills/init-matt-engineering-discipline/scripts/init_matt_engineering_discipline.py \
+            plugins/init-matt-engineering-discipline/skills/init-matt-engineering-discipline/assets/local-skills/worktree-agent-coordination/scripts/worktree_guard.py
